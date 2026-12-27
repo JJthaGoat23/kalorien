@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://world.openfoodfacts.org; img-src 'self' blob: data:; media-src blob:; object-src 'none'; base-uri 'none'">
+<title>Kalorien</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#c4301c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kalorien">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav>
+    <button id="prev" class="icon" aria-label="Vorheriger Tag">‹</button>
+    <button id="day" aria-label="Zu heute springen"></button>
+    <button id="following" class="icon" aria-label="Nächster Tag">›</button>
+    <button id="open-settings" class="icon" aria-label="Einstellungen">⚙︎</button>
+  </nav>
+  <div id="big"></div>
+  <div id="caption"></div>
+  <div id="bar" aria-hidden="true"><i></i></div>
+  <div id="macros"></div>
+</header>
+<main>
+  <button id="hint" hidden></button>
+  <ul id="entries"></ul>
+  <p id="empty">Noch nichts eingetragen.</p>
+</main>
+<footer>
+  <button id="open-search">Suchen</button>
+  <button id="open-scan" class="main">Scannen</button>
+</footer>
+
+<dialog id="scan" aria-label="Barcode scannen">
+  <div class="head"><h2>Scannen</h2><button class="close">Abbrechen</button></div>
+  <div id="view"><video id="video" playsinline muted></video><div id="aim"></div></div>
+  <p id="scan-msg" role="status"></p>
+  <div class="row">
+    <label class="btn">Foto wählen<input id="photo" type="file" accept="image/*"></label>
+    <button id="type-code">Nummer eintippen</button>
+  </div>
+  <form id="code-form" class="row" hidden>
+    <input id="code" inputmode="numeric" autocomplete="off" aria-label="Barcode-Nummer" placeholder="Barcode-Nummer">
+    <button class="main">Suchen</button>
+  </form>
+</dialog>
+
+<dialog id="search" aria-label="Lebensmittel suchen">
+  <div class="head"><h2>Suchen</h2><button class="close">Abbrechen</button></div>
+  <input id="query" type="search" autocomplete="off" aria-label="Lebensmittel" placeholder="Lebensmittel">
+  <h3 id="search-title"></h3>
+  <ul id="results"></ul>
+  <button id="new-product">Eigenes Produkt anlegen</button>
+</dialog>
+
+<dialog id="amount" aria-labelledby="amount-name">
+  <form id="amount-form">
+    <div class="head"><h2 id="amount-name"></h2><button type="button" class="close">Abbrechen</button></div>
+    <p id="amount-info" class="soft"></p>
+    <label for="qty">Menge</label>
+    <div class="qty"><input id="qty" inputmode="decimal" autocomplete="off" required>
+      <select id="unit" aria-label="Einheit"></select></div>
+    <p id="amount-kcal"></p>
+    <p id="amount-error" class="error" role="alert"></p>
+    <button id="amount-save" class="main wide">Eintragen</button>
+    <div class="row"><button type="button" id="edit-product">Werte ändern</button><button type="button" id="delete-entry">Löschen</button></div>
+  </form>
+</dialog>
+
+<dialog id="product" aria-labelledby="product-title">
+  <form id="product-form">
+    <div class="head"><h2 id="product-title"></h2><button type="button" class="close">Abbrechen</button></div>
+    <p id="product-info" class="soft"></p>
+    <label for="p-name">Name</label><input id="p-name" autocomplete="off" required>
+    <label for="p-unit">Werte gelten für</label>
+    <select id="p-unit"><option value="g">100 g</option><option value="ml">100 ml</option></select>
+    <label for="p-kcal">Kalorien (kcal)</label><input id="p-kcal" inputmode="decimal" autocomplete="off" required>
+    <div class="three">
+      <div><label for="p-p">Eiweiß (g)</label><input id="p-p" inputmode="decimal" autocomplete="off"></div>
+      <div><label for="p-c">Kohlenhydrate (g)</label><input id="p-c" inputmode="decimal" autocomplete="off"></div>
+      <div><label for="p-f">Fett (g)</label><input id="p-f" inputmode="decimal" autocomplete="off"></div>
+    </div>
+    <label for="p-portion">Eine Portion hat (g oder ml, freiwillig)</label><input id="p-portion" inputmode="decimal" autocomplete="off">
+    <p id="product-error" class="error" role="alert"></p>
+    <button class="main wide">Weiter</button>
+  </form>
+</dialog>
+
+<dialog id="settings" aria-label="Einstellungen">
+  <div class="head"><h2>Einstellungen</h2><button class="close">Fertig</button></div>
+  <form id="goal-form"><label for="goal">Tagesziel (kcal)</label>
+    <div class="qty"><input id="goal" inputmode="numeric" autocomplete="off"><button class="main">Speichern</button></div>
+    <p id="goal-msg" class="soft" role="status"></p></form>
+  <h3>Datensicherung</h3>
+  <p id="backup-info" class="soft"></p>
+  <div class="row"><button id="export">Exportieren</button><label class="btn">Importieren<input id="import" type="file" accept=".json,application/json"></label></div>
+  <p id="backup-msg" class="soft" role="status"></p>
+  <h3>Datenquellen</h3>
+  <p class="soft">Produkte mit Barcode: <a href="https://de.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, Lizenz ODbL. Freiwillige pflegen die Daten, prüfe auffällige Werte an der Packung.</p>
+  <p id="foods-info" class="soft"></p>
+</dialog>
+
+<div id="toast" role="status" hidden><span></span><button id="undo">Rückgängig</button></div>
+<script src="zbar.js"></script>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
