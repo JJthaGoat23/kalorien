@@ -52,3 +52,16 @@ a{color:var(--accent)}
 #scan-msg{text-align:center;min-height:1.45em;margin:14px 0}
 #toast{position:fixed;inset:auto 20px calc(100px + env(safe-area-inset-bottom));max-width:600px;margin:auto;background:var(--main);color:var(--on-main);border-radius:14px;padding:6px 6px 6px 16px;display:flex;align-items:center;justify-content:space-between}
 #toast button{background:none;border:0}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+.stack{display:grid;gap:10px;margin:8px 0}
+.row button[aria-pressed=true]{background:var(--main);border-color:var(--main);color:var(--on-main)}
+#open-history{display:grid;place-items:center}
+#copy-day{margin:16px 0}
+#r-total{font-size:20px;font-weight:650;margin:16px 0 0}
+.chart{display:block;width:100%;height:200px;margin:8px 0;touch-action:pan-y}
+.chart text{fill:var(--soft);font-size:13px}.chart .grid{stroke:var(--line)}.chart .goal{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:4 4}
+.chart{--mark:light-dark(#c4301c,#e5583f)}.chart .bar{fill:var(--mark)}.chart .dim .bar:not(.on){opacity:.4}.chart .hit{fill:transparent;cursor:pointer}
+.chart .line{fill:none;stroke:var(--mark);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.chart .dot{fill:var(--mark);stroke:var(--bg);stroke-width:2}
+#h-pick{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+#h-pick button{min-height:44px;flex:none}
+summary{min-height:44px;display:list-item;padding:10px 0;font-weight:600;font-size:15px;cursor:pointer}

@@ -3,6 +3,7 @@
 Private Web-App zum Eintragen von Kalorien per Barcode-Scan. Reine statische Dateien, kein Build-Schritt, kein Server-Code.
 
 - `index.html`, `style.css`, `app.js`: Oberfläche und Speicher (IndexedDB, nur auf dem Gerät)
+- `extras.js`: Verlauf, Gewicht, Gerichte, Schnelleintrag, Wiederholen
 - `logic.js`: Berechnung, Suche, Umwandlung der Open-Food-Facts-Daten
 - `sw.js`: Offline-Betrieb. Bei jeder Änderung `VERSION` erhöhen.
 - `foods.json`: Lebensmittel ohne Barcode, pro 100 g: Code, Name, kcal, Eiweiß, Kohlenhydrate, Fett

@@ -21,6 +21,7 @@
     <button id="prev" class="icon" aria-label="Vorheriger Tag">‹</button>
     <button id="day" aria-label="Zu heute springen"></button>
     <button id="following" class="icon" aria-label="Nächster Tag">›</button>
+    <button id="open-history" class="icon" aria-label="Verlauf"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-11" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg></button>
     <button id="open-settings" class="icon" aria-label="Einstellungen">⚙︎</button>
   </nav>
   <div id="big"></div>
@@ -32,6 +33,7 @@
   <button id="hint" hidden></button>
   <ul id="entries"></ul>
   <p id="empty">Noch nichts eingetragen.</p>
+  <button id="copy-day" class="wide" hidden></button>
 </main>
 <footer>
   <button id="open-search">Suchen</button>
@@ -42,6 +44,7 @@
   <div class="head"><h2>Scannen</h2><button class="close">Abbrechen</button></div>
   <div id="view"><video id="video" playsinline muted></video><div id="aim"></div></div>
   <p id="scan-msg" role="status"></p>
+  <button id="torch" class="wide" aria-pressed="false" hidden>Licht einschalten</button>
   <div class="row">
     <label class="btn">Foto wählen<input id="photo" type="file" accept="image/*"></label>
     <button id="type-code">Nummer eintippen</button>
@@ -57,7 +60,12 @@
   <input id="query" type="search" autocomplete="off" aria-label="Lebensmittel" placeholder="Lebensmittel">
   <h3 id="search-title"></h3>
   <ul id="results"></ul>
-  <button id="new-product">Eigenes Produkt anlegen</button>
+  <h3>Nicht dabei?</h3>
+  <div class="stack">
+    <button id="new-product">Eigenes Produkt anlegen</button>
+    <button id="new-recipe">Gericht aus Zutaten anlegen</button>
+    <button id="new-quick">Nur Kalorien eintragen</button>
+  </div>
 </dialog>
 
 <dialog id="amount" aria-labelledby="amount-name">
@@ -70,7 +78,7 @@
     <p id="amount-kcal"></p>
     <p id="amount-error" class="error" role="alert"></p>
     <button id="amount-save" class="main wide">Eintragen</button>
-    <div class="row"><button type="button" id="edit-product">Werte ändern</button><button type="button" id="delete-entry">Löschen</button></div>
+    <div class="row"><button type="button" id="edit-product">Werte ändern</button><button type="button" id="repeat-entry">Heute noch einmal</button><button type="button" id="delete-entry">Löschen</button></div>
   </form>
 </dialog>
 
@@ -93,6 +101,54 @@
   </form>
 </dialog>
 
+<dialog id="quick" aria-labelledby="quick-title">
+  <form id="quick-form">
+    <div class="head"><h2 id="quick-title">Nur Kalorien</h2><button type="button" class="close">Abbrechen</button></div>
+    <p class="soft">Für Essen ohne genaue Angaben, zum Beispiel im Restaurant.</p>
+    <label for="q-kcal">Kalorien (kcal)</label><input id="q-kcal" inputmode="numeric" autocomplete="off" required>
+    <label for="q-name">Bezeichnung (freiwillig)</label><input id="q-name" autocomplete="off" placeholder="Schätzung">
+    <p id="quick-error" class="error" role="alert"></p>
+    <button id="quick-save" class="main wide">Eintragen</button>
+    <div class="row" id="quick-actions"><button type="button" id="quick-repeat">Heute noch einmal</button><button type="button" id="quick-delete">Löschen</button></div>
+  </form>
+</dialog>
+
+<dialog id="recipe" aria-labelledby="recipe-title">
+  <form id="recipe-form">
+    <div class="head"><h2 id="recipe-title"></h2><button type="button" class="close">Abbrechen</button></div>
+    <label for="r-name">Name</label><input id="r-name" autocomplete="off" required>
+    <h3>Zutaten</h3>
+    <ul id="r-items"></ul>
+    <p id="r-empty" class="soft">Noch keine Zutaten.</p>
+    <div class="row"><button type="button" id="r-search">Suchen</button><button type="button" id="r-scan">Scannen</button></div>
+    <div class="two">
+      <div><label for="r-portions">Portionen</label><input id="r-portions" inputmode="decimal" autocomplete="off" required></div>
+      <div><label for="r-weight">Fertig gekocht (g)</label><input id="r-weight" inputmode="decimal" autocomplete="off"></div>
+    </div>
+    <p class="soft">Das fertige Gewicht ist freiwillig. Ohne Angabe zählt die Summe der Zutaten.</p>
+    <p id="r-total"></p>
+    <p id="recipe-error" class="error" role="alert"></p>
+    <button class="main wide">Gericht speichern</button>
+  </form>
+</dialog>
+
+<dialog id="history" aria-label="Verlauf">
+  <div class="head"><h2>Verlauf</h2><button class="close">Fertig</button></div>
+  <div class="row" role="group" aria-label="Zeitraum"><button id="range-7" aria-pressed="true">7 Tage</button><button id="range-30" aria-pressed="false">30 Tage</button></div>
+  <h3>Kalorien pro Tag</h3>
+  <p id="h-summary" class="soft"></p>
+  <svg id="h-chart" class="chart" role="img" aria-label="Kalorien pro Tag, Werte stehen in der Liste darunter"></svg>
+  <p id="h-pick" class="soft" role="status"></p>
+  <details><summary>Alle Tage als Liste</summary><ul id="h-days"></ul></details>
+  <h3>Gewicht</h3>
+  <p id="w-summary" class="soft"></p>
+  <svg id="w-chart" class="chart" role="img" aria-label="Gewichtsverlauf, Werte stehen in der Liste darunter"></svg>
+  <form id="weight-form"><label for="weight">Gewicht heute (kg)</label>
+    <div class="qty"><input id="weight" inputmode="decimal" autocomplete="off"><button class="main">Speichern</button></div>
+    <p id="weight-msg" class="soft" role="status"></p></form>
+  <details><summary>Alle Gewichte als Liste</summary><ul id="w-list"></ul></details>
+</dialog>
+
 <dialog id="settings" aria-label="Einstellungen">
   <div class="head"><h2>Einstellungen</h2><button class="close">Fertig</button></div>
   <form id="goal-form"><label for="goal">Tagesziel (kcal)</label>
@@ -111,5 +167,6 @@
 <script src="zbar.js"></script>
 <script src="logic.js"></script>
 <script src="app.js"></script>
+<script src="extras.js"></script>
 </body>
 </html>

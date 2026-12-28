@@ -1,20 +1,22 @@
 'use strict';
-{
 const $ = id => document.getElementById(id);
-const { parseNum, dayKey, shiftDay, validCode, normCode, isBook, totals, sum, fromOFF, search, checkBackup } = Logic;
+const { parseNum, dayKey, shiftDay, validCode, normCode, isBook, totals, sum, fromOFF, search, checkBackup, recipeValues, series } = Logic;
 const fmt = (n, digits = 0) => n.toLocaleString('de-DE', { maximumFractionDigits: digits });
 const el = (tag, text) => { const e = document.createElement(tag); e.textContent = text; return e; };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 
 // ---------- Speicher (IndexedDB) ----------
 const opened = new Promise((ok, fail) => {
-  const r = indexedDB.open('kalorien', 1);
-  r.onupgradeneeded = () => {
-    r.result.createObjectStore('entries', { keyPath: 'id' }).createIndex('day', 'day');
-    r.result.createObjectStore('products', { keyPath: 'key' });
-    r.result.createObjectStore('meta');
+  const r = indexedDB.open('kalorien', 2);
+  r.onupgradeneeded = ev => {
+    if (ev.oldVersion < 1) {
+      r.result.createObjectStore('entries', { keyPath: 'id' }).createIndex('day', 'day');
+      r.result.createObjectStore('products', { keyPath: 'key' });
+      r.result.createObjectStore('meta');
+    }
+    if (ev.oldVersion < 2) r.result.createObjectStore('weights', { keyPath: 'day' });
   };
-  r.onsuccess = () => ok(r.result);
+  r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); ok(r.result); };
   r.onerror = () => fail(r.error);
 });
 const tx = async (stores, mode, work) => {
@@ -47,7 +49,7 @@ const row = (name, detail, right, onclick) => {
   b.append(el('b', name), el('small', detail), el('em', right));
   b.onclick = onclick; li.append(b); return li;
 };
-const amountText = e => e.count ? `${fmt(e.count, 2)} ${e.count === 1 ? 'Portion' : 'Portionen'} (${fmt(e.grams, 1)} ${e.unit})` : `${fmt(e.grams, 1)} ${e.unit}`;
+const amountText = e => e.quick ? 'Nur Kalorien' : e.count ? `${fmt(e.count, 2)} ${e.count === 1 ? 'Portion' : 'Portionen'} (${fmt(e.grams, 1)} ${e.unit})` : `${fmt(e.grams, 1)} ${e.unit}`;
 
 const render = async () => {
   const shown = day, entries = (await db.day(shown)).sort((a, b) => b.ts - a.ts);
@@ -60,7 +62,8 @@ const render = async () => {
   $('bar').hidden = !goal;
   $('bar').firstElementChild.style.width = goal ? Math.min(100, eaten / goal * 100) + '%' : 0;
   $('macros').replaceChildren(el('span', `Eiweiß ${fmt(s.p)} g`), el('span', `Kohlenhydrate ${fmt(s.c)} g`), el('span', `Fett ${fmt(s.f)} g`));
-  $('entries').replaceChildren(...entries.map(e => row(e.name, amountText(e), fmt(Math.round(totals(e).kcal)), () => editEntry(e))));
+  $('entries').replaceChildren(...entries.map(e => row(e.name, amountText(e), fmt(Math.round(totals(e).kcal)), () => e.quick ? askQuick(e) : editEntry(e))));
+  await renderCopy(shown, entries);
   $('empty').hidden = entries.length > 0;
   await renderHint();
 };
@@ -77,15 +80,19 @@ $('day').onclick = () => go(dayKey());
 
 // ---------- Dialoge ----------
 const open = id => { document.querySelectorAll('dialog[open]').forEach(d => d.id !== id && d.close()); if (!$(id).open) $(id).showModal(); $(id).scrollTop = 0; };
-document.querySelectorAll('.close').forEach(b => b.onclick = () => b.closest('dialog').close());
+// Beim Sammeln von Zutaten führt „Abbrechen“ zurück zum Gericht statt zur Tagesansicht.
+let recipe = null;
+const leave = dialog => { if (recipe && dialog.id !== 'recipe') return openRecipe(); recipe = null; dialog.close(); };
+document.querySelectorAll('.close').forEach(b => b.onclick = () => leave(b.closest('dialog')));
+document.querySelectorAll('dialog').forEach(d => d.addEventListener('cancel', ev => { if (ev.target !== d) return; ev.preventDefault(); leave(d); }));
 
-let undoEntry = null, toastTimer;
-const toast = (text, entry) => {
-  undoEntry = entry || null;
-  $('toast').firstElementChild.textContent = text; $('undo').hidden = !entry; $('toast').hidden = false;
+let undoAction = null, toastTimer;
+const toast = (text, undo) => {
+  undoAction = undo || null;
+  $('toast').firstElementChild.textContent = text; $('undo').hidden = !undo; $('toast').hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 6000);
 };
-$('undo').onclick = async () => { if (undoEntry) await db.put('entries', undoEntry); undoEntry = null; $('toast').hidden = true; render(); };
+$('undo').onclick = async () => { const undo = undoAction; undoAction = null; $('toast').hidden = true; if (undo) await undo(); render(); };
 
 // ---------- Menge ----------
 let current = null, editing = null;   // Produkt, bestehender Eintrag
@@ -93,7 +100,7 @@ let current = null, editing = null;   // Produkt, bestehender Eintrag
 const askAmount = (product, entry = null) => {
   current = product; editing = entry;
   $('amount-name').textContent = product.name;
-  const origin = { off: 'Open Food Facts', bls: 'Bundeslebensmittelschlüssel', own: 'Eigenes Produkt' }[product.source];
+  const origin = { off: 'Open Food Facts', bls: 'Bundeslebensmittelschlüssel', own: 'Eigenes Produkt', recipe: 'Eigenes Gericht' }[product.source];
   $('amount-info').textContent = `${fmt(product.kcal)} kcal pro 100 ${product.unit}` + (origin ? ` · ${origin}` : '');
   const unit = $('unit'); unit.replaceChildren();
   const opt = (v, t) => { const o = el('option', t); o.value = v; unit.append(o); };
@@ -105,8 +112,9 @@ const askAmount = (product, entry = null) => {
   const usePortion = !!(portion && last?.count);
   unit.value = usePortion ? 'portion' : 'base';
   $('qty').value = last ? String(+(usePortion ? last.count : last.grams).toFixed(2)).replace('.', ',') : '';
-  $('amount-save').textContent = entry ? 'Speichern' : day === dayKey() ? 'Eintragen' : `Eintragen (${dayName(day)})`;
-  $('delete-entry').hidden = !entry; $('edit-product').hidden = !!entry;
+  $('amount-save').textContent = recipe ? 'Zum Gericht hinzufügen' : entry ? 'Speichern' : day === dayKey() ? 'Eintragen' : `Eintragen (${dayName(day)})`;
+  $('delete-entry').hidden = $('repeat-entry').hidden = !entry; $('edit-product').hidden = !!entry || !!recipe && product.source === 'recipe';
+  $('edit-product').textContent = product.source === 'recipe' ? 'Gericht ändern' : 'Werte ändern';
   $('amount-error').textContent = '';
   open('amount'); preview(); $('qty').focus(); $('qty').select();
 };
@@ -124,6 +132,12 @@ $('amount-form').onsubmit = async ev => {
   if (!a || a.grams > 20000) { $('amount-error').textContent = 'Bitte gib eine gültige Menge ein.'; return; }
   if (saving) return; saving = true;
   try {
+    if (recipe) {
+      const { name, unit, kcal, p, c, f, key } = current;
+      recipe.items.push({ key, name, unit, kcal, p, c, f, ...a });
+      if (current.source !== 'recipe') await db.put('products', { ...current, last: a, lastUsed: Date.now() });
+      return openRecipe();
+    }
     if (editing) await db.put('entries', { ...editing, ...a });
     else {
       const { name, unit, kcal, p, c, f, key } = current;
@@ -136,8 +150,8 @@ $('amount-form').onsubmit = async ev => {
   finally { saving = false; }
 };
 const editEntry = e => askAmount({ ...e, source: null, portion: null }, e);
-$('delete-entry').onclick = async () => { const e = editing; await db.del('entries', e.id); $('amount').close(); await render(); toast('Eintrag gelöscht', e); };
-$('edit-product').onclick = () => editProduct(current, '');
+$('delete-entry').onclick = async () => { const e = editing; await db.del('entries', e.id); $('amount').close(); await render(); toast('Eintrag gelöscht', () => db.put('entries', e)); };
+$('edit-product').onclick = () => current.source === 'recipe' ? editRecipe(current) : editProduct(current, '');
 
 // ---------- Produkt anlegen oder korrigieren ----------
 let draft = null;
@@ -176,17 +190,21 @@ const foodsReady = fetch('foods.json').then(r => r.json()).then(list => {
 }).catch(() => {}).finally(() => {
   $('foods-info').textContent = foods.length ? `Lebensmittel ohne Barcode: Max Rubner-Institut (2025), Bundeslebensmittelschlüssel 4.0, Lizenz CC BY 4.0, DOI 10.25826/Data20251217-134202-0. Übernommen sind ${fmt(foods.length)} Einträge mit gerundeten Werten.` : 'Die Liste der Lebensmittel ohne Barcode konnte nicht geladen werden.';
 });
+let mineAll = [];
 const showResults = () => {
+  mine = recipe ? mineAll.filter(p => p.key !== recipe.key) : mineAll;  // ein Gericht enthält sich nicht selbst
   const q = $('query').value.trim(), used = new Set(mine.map(p => p.key));
   const list = q ? [...search(mine, q), ...search(foods.filter(f => !used.has(f.key)), q)] : mine.slice(0, 30);
   $('search-title').textContent = q ? (list.length ? '' : 'Nichts gefunden') : list.length ? 'Zuletzt verwendet' : 'Hier erscheinen deine zuletzt verwendeten Produkte.';
   $('results').replaceChildren(...list.map(p => row(p.name, `pro 100 ${p.unit}`, `${fmt(p.kcal)} kcal`, () => askAmount(p))));
 };
-$('open-search').onclick = async () => {
+const openSearch = async () => {
+  for (const id of ['new-recipe', 'new-quick']) $(id).hidden = !!recipe;
   open('search'); $('query').value = ''; $('query').focus();
-  mine = (await db.all('products')).sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0));
+  mineAll = (await db.all('products')).sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0));
   await foodsReady; showResults();
 };
+$('open-search').onclick = openSearch;
 $('query').oninput = showResults;
 $('new-product').onclick = () => editProduct({ key: 'own:' + uid(), source: 'own', name: $('query').value.trim() }, 'Die Werte stehen in der Nährwerttabelle auf der Packung.');
 
@@ -203,7 +221,7 @@ const decode = async (src, x, y, w, h, max) => {
   const code = found.find(s => TYPES.includes(s.typeName))?.decode() || '';
   return validCode(code) ? normCode(code) : '';
 };
-const stopCamera = () => { run++; stream?.getTracks().forEach(t => t.stop()); stream = null; $('video').srcObject = null; };
+const stopCamera = () => { run++; stream?.getTracks().forEach(t => t.stop()); stream = null; $('video').srcObject = null; $('torch').hidden = true; };
 const startCamera = async () => {
   stopCamera(); const id = run;
   if (!navigator.mediaDevices?.getUserMedia) return say('Die Kamera ist hier nicht verfügbar.');
@@ -219,6 +237,7 @@ const startCamera = async () => {
   stream = s;
   const v = $('video'); v.srcObject = s; await v.play().catch(() => {});
   if (id !== run) return;
+  setupTorch(s.getVideoTracks()[0]);
   say('Halte den Barcode quer in den Rahmen.');
   let last = '';
   while (id === run) {
@@ -257,7 +276,8 @@ const lookup = async code => {
   } catch (e) { say('Das hat nicht geklappt: ' + e.message); }
   finally { busy = false; }
 };
-$('open-scan').onclick = () => { $('code-form').hidden = true; $('code').value = ''; open('scan'); startCamera(); };
+const openScan = () => { $('code-form').hidden = true; $('code').value = ''; open('scan'); startCamera(); };
+$('open-scan').onclick = openScan;
 $('scan').addEventListener('close', stopCamera);
 $('type-code').onclick = () => { $('code-form').hidden = false; $('code').focus(); };
 $('code-form').onsubmit = ev => {
@@ -294,7 +314,7 @@ $('goal-form').onsubmit = async ev => {
   $('goal-msg').textContent = goal ? 'Gespeichert.' : 'Tagesziel entfernt.'; $('goal').blur(); render();
 };
 $('export').onclick = async () => {
-  const data = { app: 'kalorien', version: 1, exported: new Date().toISOString(), goal, entries: await db.all('entries'), products: await db.all('products') };
+  const data = { app: 'kalorien', version: 2, exported: new Date().toISOString(), goal, entries: await db.all('entries'), products: await db.all('products'), weights: await db.all('weights') };
   const file = new File([JSON.stringify(data)], `kalorien-${dayKey()}.json`, { type: 'application/json' });
   try {
     if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
@@ -309,9 +329,10 @@ $('import').onchange = async ev => {
   const problem = checkBackup(d);
   if (problem) return void ($('backup-msg').textContent = problem);
   try {
-    await tx(['entries', 'products', 'meta'], 'readwrite', t => {
+    await tx(['entries', 'products', 'weights', 'meta'], 'readwrite', t => {
       d.entries.forEach(e => t.objectStore('entries').put(e));
       d.products.forEach(p => t.objectStore('products').put(p));
+      (d.weights || []).forEach(w => t.objectStore('weights').put(w));
       if (d.entries.length) t.objectStore('meta').put(Date.now(), 'firstEntry');
       if (!goal && Number.isFinite(d.goal) && d.goal > 0) { goal = d.goal; t.objectStore('meta').put(goal, 'goal'); }
     });
@@ -322,15 +343,20 @@ $('import').onchange = async ev => {
 };
 
 // ---------- Start ----------
+// Nach einem Update die neue Fassung laden, sobald kein Dialog offen ist.
+let reloadDue = false;
+const hadWorker = !!navigator.serviceWorker?.controller;
+const reloadIfIdle = () => { if (reloadDue && !document.querySelector('dialog[open]')) { reloadDue = false; location.reload(); } };
+navigator.serviceWorker?.addEventListener('controllerchange', () => { if (hadWorker) { reloadDue = true; reloadIfIdle(); } });
 document.addEventListener('visibilitychange', () => {
+  reloadIfIdle();
   if (document.hidden) { if (stream) stopCamera(); return; }
   if (today !== dayKey()) { const wasToday = day === today; today = dayKey(); if (wasToday) day = today; }
   render(); if ($('scan').open && !busy) startCamera();
 });
-(async () => {
+const start = async () => {
   try { goal = await db.get('meta', 'goal') || null; await render(); }
   catch (e) { $('empty').textContent = 'Der Speicher ist nicht verfügbar: ' + (e?.message || e); return; }
   navigator.storage?.persist?.().catch(() => {});
   navigator.serviceWorker?.register('sw.js').catch(() => {});
-})();
-}
+};

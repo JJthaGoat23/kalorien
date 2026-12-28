@@ -1,6 +1,6 @@
 // Bei jeder Änderung an der App VERSION erhöhen, sonst bleibt die alte Fassung im Cache.
-const VERSION = 'v1';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'logic.js', 'zbar.js', 'foods.json', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const VERSION = 'v2';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'logic.js', 'extras.js', 'zbar.js', 'foods.json', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION)
